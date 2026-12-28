@@ -31,6 +31,20 @@ for name in sys.argv[1:]:
 print("\\n".join(bad) or "OK")
 sys.exit(bool(bad))
 """
+# comtypes creates its "gen" folder and imports it at once, which fails on network drives that
+# report folder changes late. Creating it first and dropping Python's folder cache avoids that.
+BINDINGS = """
+import importlib, os, comtypes
+gen = os.path.join(comtypes.__path__[0], "gen")
+try:
+    os.makedirs(gen, exist_ok=True)
+    open(os.path.join(gen, "__init__.py"), "a").close()
+except OSError:
+    pass  # read-only install: comtypes falls back to a folder in the user profile
+importlib.invalidate_caches()
+import comtypes.client
+comtypes.client.GetModule("UIAutomationCore.dll")
+"""
 SHORTCUT = """
 import os, sys
 from win32com.client import dynamic
@@ -111,7 +125,7 @@ def main():
         return
     run("執行測試", [py, os.path.join("tests", "test_core.py")], "測試未通過")
     # comtypes writes its Windows bindings on first use; do it now so they are packaged.
-    run("產生系統介面", [py, "-c", "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"],
+    run("產生系統介面", [py, "-c", BINDINGS],
         "無法產生 UI Automation 介面")
 
     if not exe:
